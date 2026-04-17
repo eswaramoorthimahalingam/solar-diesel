@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Solar-Diesel Pump Dispatch</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">AI based solar-diesel hybrid water pumping system</p>
+          <h1>Solar-Diesel Pump Dispatch</h1>
+          <p class="lede">Keep a 5 HP DC pump on a 240 V bus while the controller prefers PV, protects the battery, and calls the variable-speed generator only when needed.</p>
+        </div>
+        <img class="system-image" src="assets/system-diagram.png" alt="PV modules, ANFIS MPPT controllers, DC bus, water pump, battery storage, VSDG, and energy management controller">
+      </header>
+
+      <section class="workspace" aria-label="Simulation workspace">
+        <aside class="panel controls">
+          <div class="panel-heading">
+            <p class="eyebrow">Scenario</p>
+            <h2>Dispatch Inputs</h2>
+          </div>
+
+          <label>
+            Weather day
+            <select id="weatherProfile">
+              <option value="clear">Clear high sun</option>
+              <option value="mixed" selected>Mixed clouds</option>
+              <option value="overcast">Low irradiance</option>
+            </select>
+          </label>
+
+          <label>
+            MPPT controller
+            <select id="mpptMode">
+              <option value="anfis" selected>ANFIS reference model</option>
+              <option value="po">P&amp;O comparison</option>
+              <option value="none">No MPPT</option>
+            </select>
+          </label>
+
+          <div class="training-box">
+            <div class="training-head">
+              <div>
+                <p class="eyebrow">Local training</p>
+                <h3>Manual PV Model</h3>
+              </div>
+              <span id="trainingState" class="mini-pill">Built-in</span>
+            </div>
+
+            <label>
+              Training CSV
+              <textarea id="trainingData" rows="8" spellcheck="false"></textarea>
+              <span class="hint">Columns: irradiance_w_m2, temperature_c, max_power_w.</span>
+            </label>
+
+            <div class="button-row">
+              <button id="trainModel" type="button">Train Model</button>
+              <button id="loadSampleData" class="secondary" type="button">Load Sample</button>
+            </div>
+
+            <button id="clearModel" class="secondary full-width" type="button">Use Built-In Model</button>
+            <p id="trainingSummary" class="training-summary">Paste measured PV data, train locally, then run the day again.</p>
+          </div>
+
+          <label>
+            Initial battery SOC
+            <input id="initialSoc" type="range" min="10" max="100" value="45" step="1">
+            <output id="initialSocValue">45%</output>
+          </label>
+
+          <label>
+            Pump start hour
+            <input id="pumpStart" type="number" min="0" max="23" value="10" step="1">
+          </label>
+
+          <label>
+            Pump runtime
+            <input id="pumpRuntime" type="number" min="1" max="12" value="5" step="0.5">
+          </label>
+
+          <label>
+            Planning fuel rate
+            <input id="fuelRate" type="number" min="0.1" max="0.8" value="0.33" step="0.01">
+            <span class="hint">Litres per generated kWh. Edit for the generator you select.</span>
+          </label>
+
+          <div class="button-row">
+            <button id="runSimulation" type="button">Run Day</button>
+            <button id="exportCsv" class="secondary" type="button">Export CSV</button>
+          </div>
+        </aside>
+
+        <section class="panel output">
+          <div class="panel-heading row">
+            <div>
+              <p class="eyebrow">Daily result</p>
+              <h2 id="scenarioTitle">Mixed clouds, ANFIS reference model</h2>
+            </div>
+            <span id="controllerState" class="status-pill">Ready</span>
+          </div>
+
+          <div class="metrics" aria-label="Key simulation results">
+            <article>
+              <span>Water pumped</span>
+              <strong id="waterPumped">0 m3</strong>
+            </article>
+            <article>
+              <span>Diesel runtime</span>
+              <strong id="dieselRuntime">0 h</strong>
+            </article>
+            <article>
+              <span>Fuel estimate</span>
+              <strong id="fuelUsed">0 L</strong>
+            </article>
+            <article>
+              <span>Final SOC</span>
+              <strong id="finalSoc">0%</strong>
+            </article>
+          </div>
+
+          <div class="flow-grid" aria-label="Energy dispatch at pump midpoint">
+            <article class="flow-card pv">
+              <span>PV array</span>
+              <strong id="pvNow">0.0 kW</strong>
+              <small>18 x 360 Wp</small>
+            </article>
+            <article class="flow-card battery">
+              <span>Battery bank</span>
+              <strong id="batteryNow">Idle</strong>
+              <small>12 x 12 V, 300 Ah</small>
+            </article>
+            <article class="flow-card diesel">
+              <span>VSDG</span>
+              <strong id="dieselNow">Off</strong>
+              <small>2300 to 2900 rpm</small>
+            </article>
+            <article class="flow-card pump">
+              <span>DC pump</span>
+              <strong id="pumpNow">0 rpm</strong>
+              <small>5 HP, 50 m head</small>
+            </article>
+          </div>
+
+          <div class="chart-wrap">
+            <canvas id="dispatchChart" width="1100" height="420" aria-label="Power and SOC chart"></canvas>
+          </div>
+
+          <div class="details-grid">
+            <section>
+              <h3>Controller Rules In Use</h3>
+              <ul id="ruleList"></ul>
+            </section>
+            <section>
+              <h3>Design Constants</h3>
+              <dl class="constants">
+                <div><dt>PV array</dt><dd>6.48 kWp</dd></div>
+                <div><dt>Pump load</dt><dd>4.386 kW</dd></div>
+                <div><dt>Battery window</dt><dd>20% to 80% SOC</dd></div>
+                <div><dt>VSDG rating</dt><dd>6 kW DC</dd></div>
+              </dl>
+            </section>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel report-note">
+        <h2>Generated Output</h2>
+        <p>The extracted project analysis is in <a href="output/analysis-report.md">output/analysis-report.md</a>. The simulation CSV downloads from the app after each run.</p>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
